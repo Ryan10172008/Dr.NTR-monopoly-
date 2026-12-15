@@ -27,7 +27,7 @@ function buildTiles() {
 }
 function code() { let c; do { c = Math.random().toString(36).slice(2, 7).toUpperCase(); } while (rooms.has(c)); return c; }
 function pub(room) {
-  return { code: room.code, started: room.started, winCash: room.winCash, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, tiles: room.tiles, log: room.log.slice(0, 30),
+  return { code: room.code, started: room.started, winCash: room.winCash, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
     players: room.players.map(p => ({ name: p.name, cash: p.cash, pos: p.pos, hero: p.hero, alive: p.alive, res: p.res, connected: p.connected, host: p.host, shield: p.shield||0, freeBuy: p.freeBuy||0, freeUpgrade: p.freeUpgrade||0, negPositive: !!p.negPositive, skip: p.skip||0 })) };
 }
 function emit(room) { io.to(room.code).emit('state', pub(room)); }
@@ -63,7 +63,7 @@ function debtCheck(room, creditor = -1) {
 
 function shieldUse(room,p){ if(p.shield>0){p.shield--; log(room,`${p.name} 使用🛡️護盾抵銷負面效果`); return true;} return false; }
 function positiveBlocked(room,p){ if(p.negPositive){p.negPositive=false; log(room,`${p.name} 的正面效果被抵銷`); return true;} return false; }
-function settleStart(room){ const p=room.players[room.cur]; const salary=2000+p.hero*500; p.cash+=salary; let div=0; room.tiles.forEach(t=>{if(t.owner===room.cur&&!t.mort){div+=200*t.level; if(t.res!=='home')p.res[t.res]++;}}); p.cash+=div; p.res.food=Math.max(0,p.res.food-1); p.res.water=Math.max(0,p.res.water-1); log(room,`${p.name} 起點結算：薪水 $${salary.toLocaleString()} + 股息 $${div.toLocaleString()}`); }
+function settleStart(room){ const p=room.players[room.cur]; const salary=2000+p.hero*500; p.cash+=salary; let div=0; room.tiles.forEach(t=>{if(t.owner===room.cur&&!t.mort){div+=200*t.level; if(t.res!=='home')p.res[t.res]++;}}); p.cash+=div; let bought=[]; ['food','water'].forEach(r=>{ if(p.res[r]>0)p.res[r]--; else {p.cash-=1000; bought.push(r==='food'?'食物':'水');} }); const msg=`${p.name} 起點結算：薪水 $${salary.toLocaleString()} + 股息 $${div.toLocaleString()}，消耗食物與水各1${bought.length?`，${bought.join('、')}不足，自動用現金購買 -$${(bought.length*1000).toLocaleString()}`:''}`; room.notice=msg; log(room,msg); }
 function moveSteps(room,steps){ const p=room.players[room.cur]; for(let i=0;i<steps;i++){p.pos=(p.pos+1)%40; if(p.pos===0)settleStart(room);} }
 function choice(room,action,msg,options){ room.pending={type:'choice',player:room.cur,action,msg,options}; }
 function info(room,msg){ room.pending={type:'info',player:room.cur,msg}; log(room,msg); }
