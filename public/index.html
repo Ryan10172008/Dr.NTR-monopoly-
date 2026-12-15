@@ -21,7 +21,7 @@ const socket=io({transports:['websocket','polling'],reconnection:true,reconnecti
 const q=new URLSearchParams(location.search);if(q.get('room'))roomCode.value=q.get('room');
 function create(){socket.emit('create',{name:document.getElementById('playerName').value.trim(),winCash:document.getElementById('winCash').value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
 function join(){socket.emit('join',{name:document.getElementById('playerName').value.trim(),roomCode:roomCode.value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
-function show(code){lobby.style.display='none';game.style.display='grid';roomInfo.textContent='房間代碼：'+code;history.replaceState(null,'','?room='+code)}
+let joinedName='',joinedCode='';socket.on('connect',()=>{if(joinedName&&joinedCode){socket.emit('join',{name:joinedName,roomCode:joinedCode},r=>{if(r.ok){myIdx=r.idx;socket.emit('sync')}})}});function show(code){joinedName=document.getElementById('playerName').value.trim();joinedCode=code;lobby.style.display='none';game.style.display='grid';roomInfo.textContent='房間代碼：'+code;history.replaceState(null,'','?room='+code)}
 function copyLink(){navigator.clipboard.writeText(location.href);alert('邀請連結已複製')}
 function pos(i){if(i<11)return[1,i+1];if(i<21)return[i-9,11];if(i<31)return[11,31-i];return[41-i,1]}
 socket.on('dice',d=>dice.textContent='🎲 '+d[0]+'　🎲 '+d[1]);
