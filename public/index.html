@@ -5,13 +5,13 @@
 <div id="lobby" class="card" style="max-width:520px;margin:40px auto">
 <h1>🌍 環遊世界大富翁・連線版</h1>
 <p>輸入名字，建立房間或用朋友給的代碼／連結加入。</p>
-<div class="row"><input id="name" placeholder="你的名字" style="flex:1"></div>
-<div class="row" style="margin-top:10px"><select id="win"><option value="35000">勝利 $35,000</option><option value="50000" selected>勝利 $50,000</option><option value="75000">勝利 $75,000</option><option value="100000">勝利 $100,000</option></select><button onclick="create()" style="background:#f59e0b">建立房間</button></div>
+<div class="row"><input id="playerName" placeholder="你的名字" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><select id="winCash"><option value="35000">勝利 $35,000</option><option value="50000" selected>勝利 $50,000</option><option value="75000">勝利 $75,000</option><option value="100000">勝利 $100,000</option></select><button onclick="create()" style="background:#f59e0b">建立房間</button></div>
 <hr style="border-color:#334155;margin:16px 0">
 <div class="row"><input id="roomCode" placeholder="房間代碼" style="flex:1;text-transform:uppercase"><button onclick="join()" style="background:#38bdf8">加入房間</button></div>
-<p id="err" style="color:#fb7185"></p></div>
+<p id="errMsg" style="color:#fb7185"></p></div>
 <div id="game" class="grid" style="display:none">
-<div><div class="card row" style="justify-content:space-between;margin-bottom:10px"><b id="roomInfo"></b><button onclick="copyLink()">複製邀請連結</button></div><div id="board"><div class="center"><div id="dice" style="font-size:42px">🎲 🎲</div><div id="status"></div><div class="row" style="justify-content:center"><button id="rollBtn" onclick="socket.emit('roll')" style="background:#f59e0b">擲骰子</button><button id="endBtn" onclick="socket.emit('end')">結束回合</button><button id="startBtn" onclick="socket.emit('start')" style="background:#34d399">開始遊戲</button></div><div id="pending"></div></div></div></div>
+<div><div class="card row" style="justify-content:space-between;margin-bottom:10px"><b id="roomInfo"></b><button onclick="copyLink()">複製邀請連結</button></div><div id="board"><div class="center"><div id="dice" style="font-size:42px">🎲 🎲</div><div id="statusEl"></div><div class="row" style="justify-content:center"><button id="rollBtn" onclick="socket.emit('roll')" style="background:#f59e0b">擲骰子</button><button id="endBtn" onclick="socket.emit('end')">結束回合</button><button id="startBtn" onclick="socket.emit('start')" style="background:#34d399">開始遊戲</button></div><div id="pending"></div></div></div></div>
 <aside class="card"><h3>玩家</h3><div id="players"></div><h3>行動</h3><div class="row">
 <button onclick="socket.emit('shop',{res:'food'})">買食物 $1000</button><button onclick="socket.emit('shop',{res:'water'})">買水 $1000</button><button onclick="socket.emit('shop',{res:'ore'})">買礦物 $1000</button><button onclick="socket.emit('hero')">升級主角</button></div>
 <h3>我的地產</h3><div id="props"></div><h3>紀錄</h3><div id="log" style="font-size:12px;line-height:1.7"></div>
@@ -19,8 +19,8 @@
 <script>
 const socket=io();let myIdx=-1,state=null;const COLORS=['#f43f5e','#38bdf8','#a78bfa','#34d399'];const RES={food:'🍖食物',water:'💧水',ore:'⛏️礦物',home:'🏠住所'};
 const q=new URLSearchParams(location.search);if(q.get('room'))roomCode.value=q.get('room');
-function create(){socket.emit('create',{name:name.value.trim(),winCash:win.value},r=>{if(!r.ok)return err.textContent=r.error;myIdx=r.idx;show(r.code)})}
-function join(){socket.emit('join',{name:name.value.trim(),roomCode:roomCode.value},r=>{if(!r.ok)return err.textContent=r.error;myIdx=r.idx;show(r.code)})}
+function create(){socket.emit('create',{name:document.getElementById('playerName').value.trim(),winCash:document.getElementById('winCash').value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
+function join(){socket.emit('join',{name:document.getElementById('playerName').value.trim(),roomCode:roomCode.value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
 function show(code){lobby.style.display='none';game.style.display='grid';roomInfo.textContent='房間代碼：'+code;history.replaceState(null,'','?room='+code)}
 function copyLink(){navigator.clipboard.writeText(location.href);alert('邀請連結已複製')}
 function pos(i){if(i<11)return[1,i+1];if(i<21)return[i-9,11];if(i<31)return[11,31-i];return[41-i,1]}
@@ -30,7 +30,7 @@ function render(){if(!state)return;document.querySelectorAll('.tile').forEach(e=
  state.tiles.forEach((t,i)=>{const d=document.createElement('div');d.className='tile';const[r,c]=pos(i);d.style.gridRow=r;d.style.gridColumn=c;
  d.innerHTML=`<div style="text-align:center">${t.type==='prop'?RES[t.res]:'⭐'}</div><b>${t.name}</b><div style="text-align:center">${t.type==='prop'?'$'+t.price.toLocaleString()+(t.owner>=0?' P'+(t.owner+1)+' Lv'+t.level+(t.mort?' 抵押':''):''):''}</div><div style="text-align:center">${state.players.map((p,pi)=>p.alive&&p.pos===i?`<span class="token" style="background:${COLORS[pi]}">P${pi+1}</span>`:'').join('')}</div>`;board.appendChild(d)});
  const cur=state.players[state.cur];
- status.innerHTML=state.started?`第 ${state.round} 回合，輪到 <b>${cur.name}</b>${state.cur===myIdx?'（你）':''}`:`等待玩家加入（${state.players.length}/4），房主按開始`;
+ document.getElementById('statusEl').innerHTML=state.started?`第 ${state.round} 回合，輪到 <b>${cur.name}</b>${state.cur===myIdx?'（你）':''}`:`等待玩家加入（${state.players.length}/4），房主按開始`;
  startBtn.style.display=(!state.started&&myIdx===0)?'':'none';startBtn.disabled=state.players.length<2;
  rollBtn.disabled=!state.started||state.cur!==myIdx||state.rolled||!!state.pending;
  endBtn.disabled=!state.started||state.cur!==myIdx||!state.rolled||!!state.pending;
