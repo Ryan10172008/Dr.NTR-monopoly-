@@ -1,4 +1,4 @@
-const express = require('express');
+ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
@@ -102,6 +102,7 @@ io.on('connection', socket => {
     }
     socket.join(room.code); log(room, `${room.players[idx].name} 加入房間`); cb({ ok: true, code: room.code, idx }); emit(room);
   });
+  socket.on('sync', () => { if (room) socket.emit('state', pub(room)); });
   socket.on('start', () => { if (room && idx === 0 && room.players.length >= 2 && !room.started) { room.started = true; log(room, '遊戲開始！'); emit(room); } });
   socket.on('roll', () => {
     if (!room || !room.started || idx !== room.cur || room.rolled || room.pending) return;
