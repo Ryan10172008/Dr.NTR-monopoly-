@@ -1,4 +1,4 @@
- const express = require('express');
+const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
@@ -92,7 +92,7 @@ io.on('connection', socket => {
   socket.on('join', ({ name, roomCode }, cb) => {
     room = rooms.get(String(roomCode || '').trim().toUpperCase());
     if (!room) return cb({ ok: false, error: '找不到房間，請確認代碼。' });
-    const existing = room.players.findIndex(p => p.name === name && !p.connected);
+    const existing = room.players.findIndex(p => p.name === name);
     if (existing >= 0) { idx = existing; room.players[idx].id = socket.id; room.players[idx].connected = true; }
     else {
       if (room.started) return cb({ ok: false, error: '遊戲已開始，無法加入。' });
