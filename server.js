@@ -72,7 +72,7 @@ const FATE_NAMES=['下一次買地免費','全員資產×0.8','傳送門','食�
 function drawPick(room,kind){ const cards=[1,2,3,4,5,6,7,8,9,10].sort(()=>Math.random()-.5).slice(0,4); room.pendingDraw={kind,cards}; choice(room,kind==='chance'?'chancePick':'fatePick',kind==='chance'?'🎴 機會：選一張卡':'🔮 命運：選一張卡',[0,1,2,3].map(i=>({label:`${kind==='chance'?'🎴':'🔮'} 卡片 ${i+1}`,value:i}))); }
 function drawChance(room,card){ const p=room.players[room.cur]; room.notice=`🎴 抽到機會卡：${CHANCE_NAMES[card-1]}`; log(room,`${p.name} 抽機會卡 ${card}`);
  if(card===1){ if(positiveBlocked(room,p))return info(room,'機會：隨機獲得地產×2，但正面效果被抵銷'); const free=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.type==='prop'&&t.owner===-1).sort(()=>Math.random()-.5).slice(0,2); free.forEach(([t])=>{t.owner=room.cur;t.level=1;t.mort=false;}); return info(room,`機會：免費獲得 ${free.map(([t])=>t.name).join('、')||'無無主地'}`); }
- if(card===2){ const d=1+Math.floor(Math.random()*6); if(d%2===1){ if(positiveBlocked(room,p))return info(room,`機會：骰出 ${d} 奇數，但正面效果被抵銷`); p.cash+=3000; return info(room,`機會：骰出 ${d} 奇數，+$3,000`);} if(shieldUse(room,p))return info(room,`機會：骰出 ${d} 偶數，護盾抵銷扣款`); p.cash-=3000; return info(room,`機會：骰出 ${d} 偶數，-$3,000`); }
+ if(card===2){ return choice(room,'chanceDice','🎲 機會：親自擲一顆骰子，奇數 +$3,000、偶數 -$3,000',[{label:'🎲 擲骰子',value:'roll'}]); }
  if(card===3){ if(shieldUse(room,p))return info(room,'機會：下次正面無效，護盾抵銷'); p.negPositive=true; return info(room,'機會：下次正面效果無效'); }
  if(card===4){ if(positiveBlocked(room,p))return info(room,'機會：地產升級×2，但正面效果被抵銷'); const own=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.owner===room.cur&&t.level<4); if(!own.length)return info(room,'機會：沒有可升級的地產'); return choice(room,'upgrade2','機會：選一塊地免費連升2級',own.map(([t,i])=>({label:`${t.name} Lv${t.level}`,value:i}))); }
  if(card===5)return info(room,'你沒機會(ﾟωﾟ)');
@@ -152,6 +152,7 @@ io.on('connection', socket => {
     if (!room || !room.pending) return; const pen = room.pending, p = room.players[room.cur];
     if (pen.type === 'choice' && idx === pen.player) { const opt = pen.options.find(o => String(o.value) === String(choice)); if (!opt) return; const v = opt.value; room.pending = null;
       if (pen.action === 'chancePick' || pen.action === 'fatePick') { const card=room.pendingDraw.cards[+v]; room.pendingDraw=null; if(pen.action==='chancePick')drawChance(room,card); else drawFate(room,card); }
+      else if (pen.action === 'chanceDice') { const d=1+Math.floor(Math.random()*6); io.to(room.code).emit('dice',[d,d]); if(d%2===1){ if(positiveBlocked(room,p))info(room,`🎲 骰出 ${d} 奇數，但正面效果被抵銷`); else {p.cash+=3000; info(room,`🎲 骰出 ${d} 奇數，+$3,000`);} } else if(shieldUse(room,p))info(room,`🎲 骰出 ${d} 偶數，護盾抵銷扣款`); else {p.cash-=3000; info(room,`🎲 骰出 ${d} 偶數，-$3,000`); if(p.cash<0)return debtCheck(room);} }
       else if (pen.action === 'upgrade2') { const t=room.tiles[v]; t.level=Math.min(4,t.level+2); log(room,`${p.name} 的 ${t.name} 免費升至 Lv${t.level}`); }
       else if (pen.action === 'freeRedeem') { room.tiles[v].mort=false; log(room,`${p.name} 免費贖回 ${room.tiles[v].name}`); }
       else if (pen.action === 'steal') { const t=room.tiles[v]; log(room,`${p.name} 搶奪 ${t.name}`); t.owner=idx; }
