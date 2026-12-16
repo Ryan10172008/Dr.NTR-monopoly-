@@ -39,7 +39,7 @@ function render(){if(!state)return;document.querySelectorAll('.tile').forEach(e=
  log.innerHTML=state.log.map(x=>`<div>${x}</div>`).join('');
  document.getElementById('noticeEl').textContent=state.notice||'';const pen=state.pending;
  if(pen){let btns='';
-  if(pen.player===myIdx&&pen.type==='choice'){btns='<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:220px;overflow:auto">'+pen.options.map(o=>`<button onclick="socket.emit('decision',{choice:'${o.value}'})" style="background:#38bdf8">${o.label}</button>`).join('')+'</div>'}
+  if(pen.player===myIdx&&pen.type==='choice'){btns='<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-height:220px;overflow:auto">'+pen.options.map(o=>`<button onclick="socket.emit('decision',{choice:'${o.value}'})" style="background:${pen.action.endsWith('Pick')?'linear-gradient(135deg,#7c3aed,#db2777)':'#38bdf8'};color:#fff;${pen.action.endsWith('Pick')?'font-size:18px;padding:22px 16px;border-radius:14px;min-width:110px':''}">${o.label}</button>`).join('')+'</div>'}
   else if(pen.player===myIdx&&pen.type!=='gameover'){btns=`<button onclick="socket.emit('decision',{choice:'yes'})" style="background:#34d399">確定／接受</button> <button onclick="socket.emit('decision',{choice:'no'})">取消／拒絕</button>`;if(pen.type==='debt')btns+=` <button onclick="socket.emit('decision',{choice:'giveup'})" style="background:#f43f5e">放棄淘汰</button>`}
   pending.innerHTML=`<div class="card"><p>${pen.msg}</p>${btns}</div>`;
  }else pending.innerHTML='';
