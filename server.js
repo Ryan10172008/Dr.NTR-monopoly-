@@ -21,13 +21,13 @@ function buildTiles() {
     else if ([3,13,23,33].includes(i)) tiles.push({ name: '命運', type: 'fate' });
     else if (i === 20) tiles.push({ name: '拉斯維加斯賭場', type: 'casino' });
     else if (i === 30) tiles.push({ name: '監獄', type: 'prison' });
-    else tiles.push({ name: CITIES[ci++], type: 'prop', res: RES[(i - 1) % 4], price: 1200 + Math.floor(i / 4) * 500, owner: -1, level: 1, mort: false });
+    else tiles.push({ name: CITIES[ci++], type: 'prop', res: RES[(i - 1) % 4], price: Math.round((1500 + Math.floor(i / 4) * 330) / 100) * 100, owner: -1, level: 1, mort: false });
   }
   return tiles;
 }
 function code() { let c; do { c = Math.random().toString(36).slice(2, 7).toUpperCase(); } while (rooms.has(c)); return c; }
 function pub(room) {
-  return { code: room.code, started: room.started, winCash: room.winCash, quick: !!room.quick, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
+  return { code: room.code, started: room.started, winCash: room.winCash, quick: !!room.quick, maxRounds: room.maxRounds||0, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
     players: room.players.map(p => ({ name: p.name, cash: p.cash, pos: p.pos, hero: p.hero, alive: p.alive, res: p.res, connected: p.connected, host: p.host, shield: p.shield||0, freeBuy: p.freeBuy||0, freeUpgrade: p.freeUpgrade||0, negPositive: !!p.negPositive, skip: p.skip||0 })) };
 }
 function emit(room) { io.to(room.code).emit('state', pub(room)); }
@@ -35,6 +35,7 @@ function log(room, s) { room.log.unshift(s); }
 function rent(t) { return Math.round(t.price * 0.15 * [0, 1, 1.8, 2.8, 4][t.level] / 100) * 100; }
 function alive(room) { return room.players.filter(p => p.alive); }
 function checkWin(room) {
+  if (room.started && room.maxRounds && room.round > room.maxRounds) { const w = alive(room).sort((x,y)=>y.cash-x.cash)[0]; room.pending = { type: 'gameover', msg: `${room.maxRounds}回合結束，${w.name} 現金最多獲勝！$${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
   const rich = room.players.find(p => p.alive && p.cash >= room.winCash);
   const a = alive(room);
   if (room.started && (rich || a.length === 1)) { const w = rich || a[0]; room.pending = { type: 'gameover', msg: `${w.name} 獲勝！現金 $${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
@@ -45,7 +46,7 @@ function nextTurn(room) {
   if (checkWin(room)) return emit(room);
   let n = room.cur;
   while (true) { n = (n + 1) % room.players.length; if (n === 0) room.round++; const q = room.players[n]; if (!q.alive) continue; if (q.skip > 0) { q.skip--; log(room, `${q.name} 在監獄暫停一回合`); continue; } break; }
-  room.cur = n; room.rolled = false; room.upgraded = false; room.bought = []; room.doubles = 0; room.pending = null;
+  if (checkWin(room)) return emit(room); room.cur = n; room.rolled = false; room.upgraded = false; room.bought = []; room.doubles = 0; room.pending = null;
   log(room, `輪到 ${room.players[n].name}`); armTimer(room); emit(room);
 }
 function eliminate(room, i, creditor = -1) {
@@ -118,9 +119,9 @@ function land(room) {
 
 io.on('connection', socket => {
   let room = null, idx = -1;
-  socket.on('create', ({ name, winCash, quick }, cb) => {
+  socket.on('create', ({ name, winCash, quick, maxRounds }, cb) => {
     const c = code();
-    room = { code: c, started: false, quick: !!quick, winCash: +winCash || 25000, cur: 0, round: 1, rolled: false, upgraded: false, bought: [], doubles: 0, pending: null, tiles: buildTiles(), log: [], players: [] };
+    room = { code: c, started: false, quick: !!quick, maxRounds: +maxRounds||0, winCash: +winCash || 25000, cur: 0, round: 1, rolled: false, upgraded: false, bought: [], doubles: 0, pending: null, tiles: buildTiles(), log: [], players: [] };
     rooms.set(c, room);
     idx = 0; room.players.push({ id: socket.id, name: name || '玩家 1', cash: room.quick?18000:15000, pos: 0, hero: 1, alive: true, connected: true, host: true, res: { food: 3, water: 3, ore: 3, home: 3 }, shield: 0, freeBuy: 0, freeUpgrade: 0, negPositive: false, skip: 0 });
     socket.join(c); log(room, `${room.players[0].name} 建立房間 ${c}`); cb({ ok: true, code: c, idx }); emit(room);
