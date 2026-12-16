@@ -65,33 +65,33 @@ function shieldUse(room,p){ if(p.shield>0){p.shield--; log(room,`${p.name} 使�
 function positiveBlocked(room,p){ if(p.negPositive){p.negPositive=false; log(room,`${p.name} 的正面效果被抵銷`); return true;} return false; }
 function settleStart(room){ const p=room.players[room.cur]; const salary=2000+p.hero*500; p.cash+=salary; let div=0; room.tiles.forEach(t=>{if(t.owner===room.cur&&!t.mort){div+=200*t.level; if(t.res!=='home')p.res[t.res]++;}}); p.cash+=div; let bought=[]; ['food','water'].forEach(r=>{ if(p.res[r]>0)p.res[r]--; else {p.cash-=1000; bought.push(r==='food'?'食物':'水');} }); const msg=`${p.name} 起點結算：薪水 $${salary.toLocaleString()} + 股息 $${div.toLocaleString()}，消耗食物與水各1${bought.length?`，${bought.join('、')}不足，自動用現金購買 -$${(bought.length*1000).toLocaleString()}`:''}`; room.notice=msg; log(room,msg); }
 function moveSteps(room,steps){ const p=room.players[room.cur]; for(let i=0;i<steps;i++){p.pos=(p.pos+1)%40; if(p.pos===0)settleStart(room);} }
-function choice(room,action,msg,options){ room.pending={type:'choice',player:room.cur,action,msg,options}; }
+function makeChoice(room,action,msg,options){ room.pending={type:'choice',player:room.cur,action,msg,options}; }
 function info(room,msg){ room.pending={type:'info',player:room.cur,msg}; log(room,msg); }
 const CHANCE_NAMES=['隨機獲得一地產×2','骰骰子奇數+3000、偶數-3000','下次正面效果無效','持有地擇一升級×2','你沒機會(ﾟωﾟ)','資產×1.2','直達起點','自由選擇前進1–6步','🛡️下次負面效果減一回','🏛️政府振興補助'];
 const FATE_NAMES=['下一次買地免費','全員資產×0.8','傳送門','食物×2/3','水×2/3','礦物×2/3','再抽一次命運','搶奪對方任意地產','任意兩人金錢交換','再骰骰子一次'];
-function drawPick(room,kind){ const cards=[1,2,3,4,5,6,7,8,9,10].sort(()=>Math.random()-.5).slice(0,4); room.pendingDraw={kind,cards}; choice(room,kind==='chance'?'chancePick':'fatePick',kind==='chance'?'🎴 機會：選一張卡':'🔮 命運：選一張卡',[0,1,2,3].map(i=>({label:`${kind==='chance'?'🎴':'🔮'} 卡片 ${i+1}`,value:i}))); }
+function drawPick(room,kind){ const cards=[1,2,3,4,5,6,7,8,9,10].sort(()=>Math.random()-.5).slice(0,4); room.pendingDraw={kind,cards}; makeChoice(room,kind==='chance'?'chancePick':'fatePick',kind==='chance'?'🎴 機會：選一張卡':'🔮 命運：選一張卡',[0,1,2,3].map(i=>({label:`${kind==='chance'?'🎴':'🔮'} 卡片 ${i+1}`,value:i}))); }
 function drawChance(room,card){ const p=room.players[room.cur]; room.notice=`🎴 抽到機會卡：${CHANCE_NAMES[card-1]}`; log(room,`${p.name} 抽機會卡 ${card}`);
  if(card===1){ if(positiveBlocked(room,p))return info(room,'機會：隨機獲得地產×2，但正面效果被抵銷'); const free=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.type==='prop'&&t.owner===-1).sort(()=>Math.random()-.5).slice(0,2); free.forEach(([t])=>{t.owner=room.cur;t.level=1;t.mort=false;}); return info(room,`機會：免費獲得 ${free.map(([t])=>t.name).join('、')||'無無主地'}`); }
- if(card===2){ return choice(room,'chanceDice','🎲 機會：親自擲一顆骰子，奇數 +$3,000、偶數 -$3,000',[{label:'🎲 擲骰子',value:'roll'}]); }
+ if(card===2){ return makeChoice(room,'chanceDice','🎲 機會：親自擲一顆骰子，奇數 +$3,000、偶數 -$3,000',[{label:'🎲 擲骰子',value:'roll'}]); }
  if(card===3){ if(shieldUse(room,p))return info(room,'機會：下次正面無效，護盾抵銷'); p.negPositive=true; return info(room,'機會：下次正面效果無效'); }
- if(card===4){ if(positiveBlocked(room,p))return info(room,'機會：地產升級×2，但正面效果被抵銷'); const own=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.owner===room.cur&&t.level<4); if(!own.length)return info(room,'機會：沒有可升級的地產'); return choice(room,'upgrade2','機會：選一塊地免費連升2級',own.map(([t,i])=>({label:`${t.name} Lv${t.level}`,value:i}))); }
+ if(card===4){ if(positiveBlocked(room,p))return info(room,'機會：地產升級×2，但正面效果被抵銷'); const own=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.owner===room.cur&&t.level<4); if(!own.length)return info(room,'機會：沒有可升級的地產'); return makeChoice(room,'upgrade2','機會：選一塊地免費連升2級',own.map(([t,i])=>({label:`${t.name} Lv${t.level}`,value:i}))); }
  if(card===5)return info(room,'你沒機會(ﾟωﾟ)');
  if(card===6){ if(positiveBlocked(room,p))return info(room,'機會：資產×1.2，但正面效果被抵銷'); p.cash=Math.round(p.cash*1.2); return info(room,`機會：現金×1.2，變成 $${p.cash.toLocaleString()}`); }
  if(card===7){ p.pos=0; settleStart(room); return info(room,'機會：直達起點並結算'); }
- if(card===8)return choice(room,'steps','機會：自由選擇前進步數',[1,2,3,4,5,6].map(n=>({label:`${n} 步`,value:n})));
+ if(card===8)return makeChoice(room,'steps','機會：自由選擇前進步數',[1,2,3,4,5,6].map(n=>({label:`${n} 步`,value:n})));
  if(card===9){ p.shield=(p.shield||0)+1; return info(room,'機會：獲得🛡️負面減免護盾'); }
  const mort=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.owner===room.cur&&t.mort);
- if(mort.length)return choice(room,'freeRedeem','政府振興補助：選一塊抵押地免費贖回',mort.map(([t,i])=>({label:t.name,value:i})));
+ if(mort.length)return makeChoice(room,'freeRedeem','政府振興補助：選一塊抵押地免費贖回',mort.map(([t,i])=>({label:t.name,value:i})));
  p.freeUpgrade=(p.freeUpgrade||0)+1; return info(room,'政府振興補助：獲得🆓免費升級券');
 }
 function drawFate(room,card){ const p=room.players[room.cur]; room.notice=`🔮 抽到命運卡：${FATE_NAMES[card-1]}`; log(room,`${p.name} 抽命運卡 ${card}`);
  if(card===1){ if(positiveBlocked(room,p))return info(room,'命運：下一次買地免費，但正面效果被抵銷'); p.freeBuy=(p.freeBuy||0)+1; return info(room,'命運：獲得🆓免費買地券'); }
  if(card===2){ room.players.forEach(q=>{if(q.alive&&!shieldUse(room,q))q.cash=Math.round(q.cash*.8);}); return info(room,'命運：全員現金×0.8（護盾者免疫）'); }
  if(card>=4&&card<=6){ const res=['food','water','ore'][card-4],label={food:'食物',water:'水',ore:'礦物'}[res]; if(shieldUse(room,p))return info(room,`命運：${label}×2/3，護盾免疫`); p.res[res]=Math.floor(p.res[res]*2/3); return info(room,`命運：${label}變為 ${p.res[res]}`); }
- if(card===3)return choice(room,'teleport','傳送門：選擇要傳送到的格子',room.tiles.map((t,i)=>({label:`${i}. ${t.name}`,value:i})));
+ if(card===3)return makeChoice(room,'teleport','傳送門：選擇要傳送到的格子',room.tiles.map((t,i)=>({label:`${i}. ${t.name}`,value:i})));
  if(card===7){ return drawPick(room,'fate'); }
- if(card===8){ if(positiveBlocked(room,p))return info(room,'命運：搶奪地產，但正面效果被抵銷'); const opts=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.type==='prop'&&t.owner>=0&&t.owner!==room.cur&&!t.mort); if(!opts.length)return info(room,'命運：沒有可搶奪的地產'); return choice(room,'steal','命運：選一塊對手地產搶過來',opts.map(([t,i])=>({label:`${t.name}（${room.players[t.owner].name} Lv${t.level}）`,value:i}))); }
- if(card===9){ const opts=[]; for(let i=0;i<room.players.length;i++)for(let j=i+1;j<room.players.length;j++)if(room.players[i].alive&&room.players[j].alive)opts.push({label:`${room.players[i].name} ↔ ${room.players[j].name}`,value:`${i}-${j}`}); return choice(room,'swap','命運：選兩位玩家交換現金',opts); }
+ if(card===8){ if(positiveBlocked(room,p))return info(room,'命運：搶奪地產，但正面效果被抵銷'); const opts=room.tiles.map((t,i)=>[t,i]).filter(([t])=>t.type==='prop'&&t.owner>=0&&t.owner!==room.cur&&!t.mort); if(!opts.length)return info(room,'命運：沒有可搶奪的地產'); return makeChoice(room,'steal','命運：選一塊對手地產搶過來',opts.map(([t,i])=>({label:`${t.name}（${room.players[t.owner].name} Lv${t.level}）`,value:i}))); }
+ if(card===9){ const opts=[]; for(let i=0;i<room.players.length;i++)for(let j=i+1;j<room.players.length;j++)if(room.players[i].alive&&room.players[j].alive)opts.push({label:`${room.players[i].name} ↔ ${room.players[j].name}`,value:`${i}-${j}`}); return makeChoice(room,'swap','命運：選兩位玩家交換現金',opts); }
  if(positiveBlocked(room,p))return info(room,'命運：再骰一次，但正面效果被抵銷'); room.rolled=false; return info(room,'命運：再骰骰子一次');
 }
 
@@ -100,7 +100,7 @@ function land(room) {
   if (t.type === 'chance') drawPick(room,'chance');
   else if (t.type === 'fate') drawPick(room,'fate');
   else if (t.type === 'prison') { if (shieldUse(room,p)) info(room,'監獄：護盾抵銷，免暫停'); else { p.skip=(p.skip||0)+1; info(room,'監獄：暫停一回合'); } }
-  else if (t.type === 'casino') { const amounts=[500,1000,2000,5000].filter(a=>a<=p.cash); choice(room,'casinoBet','🎰 拉斯維加斯賭場：選擇投注金額，賭一顆骰子奇偶，猜中贏得等額獎金',[...amounts.map(a=>({label:`投注 $${a.toLocaleString()}`,value:a})),{label:'不賭',value:0}]); }
+  else if (t.type === 'casino') { const amounts=[500,1000,2000,5000].filter(a=>a<=p.cash); makeChoice(room,'casinoBet','🎰 拉斯維加斯賭場：選擇投注金額，賭一顆骰子奇偶，猜中贏得等額獎金',[...amounts.map(a=>({label:`投注 $${a.toLocaleString()}`,value:a})),{label:'不賭',value:0}]); }
   else if (t.type === 'start') { room.pending = { type: 'info', player: room.cur, msg: '停在出發機場，休息一下。' }; }
   else if (t.owner === -1) room.pending = { type: 'buy', player: room.cur, tile: p.pos, msg: p.freeBuy>0 ? `使用🆓免費買地券買下「${t.name}」？` : `是否以 $${t.price.toLocaleString()} 購買「${t.name}」？` };
   else if (t.owner === room.cur) room.pending = { type: 'info', player: room.cur, msg: `「${t.name}」是你的地產。` };
@@ -159,7 +159,7 @@ io.on('connection', socket => {
       else if (pen.action === 'swap') { const [i,j]=String(v).split('-').map(Number); [room.players[i].cash,room.players[j].cash]=[room.players[j].cash,room.players[i].cash]; log(room,`${room.players[i].name} 與 ${room.players[j].name} 交換現金`); }
       else if (pen.action === 'steps') { moveSteps(room,+v); return land(room); }
       else if (pen.action === 'teleport') { p.pos=+v; return land(room); }
-      else if (pen.action === 'casinoBet') { if (+v===0) log(room,`${p.name} 在賭場不下注`); else choice(room,'casinoSide',`投注 $${(+v).toLocaleString()}，賭骰子奇數還是偶數？`,[{label:'奇數',value:`${v}-odd`},{label:'偶數',value:`${v}-even`}]); }
+      else if (pen.action === 'casinoBet') { if (+v===0) log(room,`${p.name} 在賭場不下注`); else makeChoice(room,'casinoSide',`投注 $${(+v).toLocaleString()}，賭骰子奇數還是偶數？`,[{label:'奇數',value:`${v}-odd`},{label:'偶數',value:`${v}-even`}]); }
       else if (pen.action === 'casinoSide') { const [amt,side]=String(v).split('-'); const bet=+amt,d=1+Math.floor(Math.random()*6),win=(d%2===1)===(side==='odd'); p.cash+=win?bet:-bet; info(room,`🎰 賭場骰出 ${d}，${win?`猜中！贏 $${bet.toLocaleString()}`:`沒中，輸 $${bet.toLocaleString()}`}`); if(p.cash<0)return debtCheck(room); }
     }
     else if (pen.type === 'buy' && idx === pen.player) { const t = room.tiles[pen.tile]; if (choice === 'yes' && (p.freeBuy>0 || p.cash >= t.price)) { if(p.freeBuy>0)p.freeBuy--; else p.cash -= t.price; t.owner = idx; room.bought.push(pen.tile); log(room, `${p.name} 買下 ${t.name}`); } room.pending = null; }
