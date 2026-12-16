@@ -27,7 +27,7 @@ function buildTiles() {
 }
 function code() { let c; do { c = Math.random().toString(36).slice(2, 7).toUpperCase(); } while (rooms.has(c)); return c; }
 function pub(room) {
-  return { code: room.code, started: room.started, winCash: room.winCash, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
+  return { code: room.code, started: room.started, winCash: room.winCash, quick: !!room.quick, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
     players: room.players.map(p => ({ name: p.name, cash: p.cash, pos: p.pos, hero: p.hero, alive: p.alive, res: p.res, connected: p.connected, host: p.host, shield: p.shield||0, freeBuy: p.freeBuy||0, freeUpgrade: p.freeUpgrade||0, negPositive: !!p.negPositive, skip: p.skip||0 })) };
 }
 function emit(room) { io.to(room.code).emit('state', pub(room)); }
@@ -64,7 +64,7 @@ function debtCheck(room, creditor = -1) {
 
 function shieldUse(room,p){ if(p.shield>0){p.shield--; log(room,`${p.name} 使用🛡️護盾抵銷負面效果`); return true;} return false; }
 function positiveBlocked(room,p){ if(p.negPositive){p.negPositive=false; log(room,`${p.name} 的正面效果被抵銷`); return true;} return false; }
-function settleStart(room){ const p=room.players[room.cur]; const salary=2000+p.hero*500; p.cash+=salary; let div=0; room.tiles.forEach(t=>{if(t.owner===room.cur&&!t.mort){div+=200*t.level; p.res[t.res]++;}}); p.cash+=div; let bought=[]; ['food','water'].forEach(r=>{ if(p.res[r]>0)p.res[r]--; else {p.cash-=500; bought.push(r==='food'?'食物':'水');} }); const msg=`${p.name} 起點結算：薪水 $${salary.toLocaleString()} + 股息 $${div.toLocaleString()}，消耗食物與水各1${bought.length?`，${bought.join('、')}不足，自動用現金購買 -$${(bought.length*500).toLocaleString()}`:''}`; room.notice=msg; log(room,msg); }
+function settleStart(room){ const p=room.players[room.cur]; const salary=(2000+p.hero*500)+(room.quick?1500:0); p.cash+=salary; let div=0; room.tiles.forEach(t=>{if(t.owner===room.cur&&!t.mort){div+=(room.quick?400:200)*t.level; p.res[t.res]++;}}); p.cash+=div; let bought=[]; ['food','water'].forEach(r=>{ if(p.res[r]>0)p.res[r]--; else {p.cash-=500; bought.push(r==='food'?'食物':'水');} }); const msg=`${p.name} 起點結算：薪水 $${salary.toLocaleString()} + 股息 $${div.toLocaleString()}，消耗食物與水各1${bought.length?`，${bought.join('、')}不足，自動用現金購買 -$${(bought.length*500).toLocaleString()}`:''}`; room.notice=msg; log(room,msg); }
 function moveSteps(room,steps){ const p=room.players[room.cur]; for(let i=0;i<steps;i++){p.pos=(p.pos+1)%40; if(p.pos===0)settleStart(room);} }
 function makeChoice(room,action,msg,options){ room.pending={type:'choice',player:room.cur,action,msg,options}; }
 function info(room,msg){ room.pending={type:'info',player:room.cur,msg}; log(room,msg); }
@@ -107,7 +107,7 @@ function land(room) {
   else if (t.owner === room.cur) room.pending = { type: 'info', player: room.cur, msg: `「${t.name}」是你的地產。` };
   else if (t.mort) room.pending = { type: 'info', player: room.cur, msg: `「${t.name}」抵押中，免過路費。` };
   else {
-    let r = rent(t); let homeUsed=false; if(p.res.home>0&&r>=500){p.res.home--;r=Math.round(r/2/100)*100;homeUsed=true;} p.cash -= r; room.players[t.owner].cash += r;
+    let r = Math.round(rent(t)*(room.quick?1.5:1)/100)*100; let homeUsed=false; if(p.res.home>0&&r>=500){p.res.home--;r=Math.round(r/2/100)*100;homeUsed=true;} p.cash -= r; room.players[t.owner].cash += r;
     log(room, `${p.name} 在 ${t.name} 付過路費 $${r.toLocaleString()}${homeUsed?'（消耗1住所，租金減半）':''} 給 ${room.players[t.owner].name}`);
     if (p.cash < 0) return debtCheck(room, t.owner);
     const price = Math.round(t.price * 1.5 / 100) * 100;
@@ -118,11 +118,11 @@ function land(room) {
 
 io.on('connection', socket => {
   let room = null, idx = -1;
-  socket.on('create', ({ name, winCash }, cb) => {
+  socket.on('create', ({ name, winCash, quick }, cb) => {
     const c = code();
-    room = { code: c, started: false, winCash: +winCash || 50000, cur: 0, round: 1, rolled: false, upgraded: false, bought: [], doubles: 0, pending: null, tiles: buildTiles(), log: [], players: [] };
+    room = { code: c, started: false, quick: !!quick, winCash: +winCash || 25000, cur: 0, round: 1, rolled: false, upgraded: false, bought: [], doubles: 0, pending: null, tiles: buildTiles(), log: [], players: [] };
     rooms.set(c, room);
-    idx = 0; room.players.push({ id: socket.id, name: name || '玩家 1', cash: 15000, pos: 0, hero: 1, alive: true, connected: true, host: true, res: { food: 3, water: 3, ore: 3, home: 3 }, shield: 0, freeBuy: 0, freeUpgrade: 0, negPositive: false, skip: 0 });
+    idx = 0; room.players.push({ id: socket.id, name: name || '玩家 1', cash: room.quick?18000:15000, pos: 0, hero: 1, alive: true, connected: true, host: true, res: { food: 3, water: 3, ore: 3, home: 3 }, shield: 0, freeBuy: 0, freeUpgrade: 0, negPositive: false, skip: 0 });
     socket.join(c); log(room, `${room.players[0].name} 建立房間 ${c}`); cb({ ok: true, code: c, idx }); emit(room);
   });
   socket.on('join', ({ name, roomCode }, cb) => {
@@ -134,7 +134,7 @@ io.on('connection', socket => {
       if (room.started) return cb({ ok: false, error: '遊戲已開始，無法加入。' });
       if (room.players.length >= 4) return cb({ ok: false, error: '房間已滿（最多4人）。' });
       idx = room.players.length;
-      room.players.push({ id: socket.id, name: name || `玩家 ${idx + 1}`, cash: idx===3?16000:15000, pos: 0, hero: 1, alive: true, connected: true, host: false, res: { food: 3, water: 3, ore: 3, home: 3 }, shield: 0, freeBuy: 0, freeUpgrade: 0, negPositive: false, skip: 0 });
+      room.players.push({ id: socket.id, name: name || `玩家 ${idx + 1}`, cash: (room.quick?18000:15000)+(idx===3?1000:0), pos: 0, hero: 1, alive: true, connected: true, host: false, res: { food: 3, water: 3, ore: 3, home: 3 }, shield: 0, freeBuy: 0, freeUpgrade: 0, negPositive: false, skip: 0 });
     }
     socket.join(room.code); log(room, `${room.players[idx].name} 加入房間`); cb({ ok: true, code: room.code, idx }); emit(room);
   });

@@ -6,7 +6,7 @@
 <h1>oh-no 我怎麼被資本做局了！</h1>
 <p>輸入名字，建立房間或用朋友給的代碼／連結加入。</p>
 <div class="row"><input id="playerName" placeholder="你的名字" style="flex:1"></div><p style="color:#facc15;font-size:13px;margin:6px 0 0">建議橫向全螢幕遊玩，體驗較佳</p>
-<div class="row" style="margin-top:10px"><select id="winCash"><option value="20000">勝利 $20,000（快速）</option><option value="25000" selected>勝利 $25,000（短局）</option><option value="35000">勝利 $35,000</option><option value="50000">勝利 $50,000</option><option value="75000">勝利 $75,000</option><option value="100000">勝利 $100,000</option></select><button onclick="create()" style="background:#f59e0b">建立房間</button></div>
+<div class="row" style="margin-top:10px"><select id="winCash"><option value="20000">勝利 $20,000（快速）</option><option value="25000" selected>勝利 $25,000（短局）</option><option value="35000">勝利 $35,000</option><option value="50000">勝利 $50,000</option><option value="75000">勝利 $75,000</option></select><label style="display:block;margin-top:8px"><input type="checkbox" id="quickMode"> ⚡快速模式（起始$18,000、薪水+$1,500、股息與租金加速，約15分鐘一局）</label><button onclick="create()" style="background:#f59e0b">建立房間</button></div>
 <hr style="border-color:#334155;margin:16px 0">
 <div class="row"><input id="roomCode" placeholder="房間代碼" style="flex:1;text-transform:uppercase"><button onclick="join()" style="background:#38bdf8">加入房間</button></div>
 <p id="errMsg" style="color:#fb7185"></p></div>
@@ -19,7 +19,7 @@
 <script>
 const socket=io({transports:['websocket','polling'],reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000});setInterval(()=>socket.emit('sync'),3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)socket.emit('sync')});let myIdx=-1,state=null;const COLORS=['#f43f5e','#38bdf8','#a78bfa','#34d399'];const RES={food:'🍖食物',water:'💧水',ore:'⛏️礦物',home:'🏠住所'};
 const q=new URLSearchParams(location.search);if(q.get('room'))roomCode.value=q.get('room');
-function create(){socket.emit('create',{name:document.getElementById('playerName').value.trim(),winCash:document.getElementById('winCash').value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
+function create(){socket.emit('create',{name:document.getElementById('playerName').value.trim(),winCash:document.getElementById('winCash').value,quick:document.getElementById('quickMode').checked},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
 function join(){socket.emit('join',{name:document.getElementById('playerName').value.trim(),roomCode:roomCode.value},r=>{if(!r.ok)return document.getElementById('errMsg').textContent=r.error;myIdx=r.idx;show(r.code)})}
 let joinedName='',joinedCode='';socket.on('connect',()=>{if(joinedName&&joinedCode){socket.emit('join',{name:joinedName,roomCode:joinedCode},r=>{if(r.ok){myIdx=r.idx;socket.emit('sync')}})}});function show(code){joinedName=document.getElementById('playerName').value.trim();joinedCode=code;lobby.style.display='none';game.style.display='grid';roomInfo.textContent='房間代碼：'+code;history.replaceState(null,'','?room='+code)}
 function toggleFs(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
@@ -27,7 +27,7 @@ function copyLink(){navigator.clipboard.writeText(location.href);alert('邀請�
 function pos(i){if(i<11)return[1,i+1];if(i<21)return[i-9,11];if(i<31)return[11,31-i];return[41-i,1]}
 socket.on('dice',d=>dice.textContent='🎲 '+d[0]+'　🎲 '+d[1]);
 socket.on('state',s=>{state=s;render()});
-function render(){if(!state)return;roomInfo.textContent='房間代碼：'+state.code+'｜模式：勝利 $'+state.winCash.toLocaleString();document.querySelectorAll('.tile').forEach(e=>e.remove());
+function render(){if(!state)return;roomInfo.textContent='房間代碼：'+state.code+'｜模式：'+(state.quick?'⚡快速 ':'')+'勝利 $'+state.winCash.toLocaleString();document.querySelectorAll('.tile').forEach(e=>e.remove());
  state.tiles.forEach((t,i)=>{const d=document.createElement('div');const here=state.players.findIndex(p=>p.alive&&p.pos===i);d.className='tile'+(here>=0?' has-player':'');if(here>=0)d.style.setProperty('--pc',COLORS[here]);const[r,c]=pos(i);d.style.gridRow=r;d.style.gridColumn=c;
  d.style.borderTop=t.owner>=0?`6px solid ${COLORS[t.owner]}`:'';d.innerHTML=`<div style="font-size:10px;line-height:1">${t.type==='prop'?({food:'🍖',water:'💧',ore:'⛏️',home:'🏠'})[t.res]:t.type==='chance'?'🎴':t.type==='fate'?'🔮':t.type==='casino'?'🎰':t.type==='prison'?'⛓️':'🏁'}</div><b>${t.name}</b><div class="price">${t.type==='prop'?'$'+t.price.toLocaleString():''}</div><div style="line-height:1.1;color:#cbd5e1">${t.type==='prop'&&t.owner>=0?'P'+(t.owner+1)+' Lv'+t.level+(t.mort?' 🔒':''):''}</div><div class="tokens">${state.players.map((p,pi)=>p.alive&&p.pos===i?`<span class="token" title="${p.name}" style="background:${COLORS[pi]}">${pi+1}</span>`:'').join('')}</div>`;board.appendChild(d)});
  const cur=state.players[state.cur];const me=state.players[myIdx];if(me)heroBtn.textContent=`升級主角 $${(me.hero*3000).toLocaleString()} + ⛏️${me.hero}`;
