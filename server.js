@@ -27,7 +27,7 @@ function buildTiles() {
 }
 function code() { let c; do { c = Math.random().toString(36).slice(2, 7).toUpperCase(); } while (rooms.has(c)); return c; }
 function pub(room) {
-  return { code: room.code, started: room.started, winCash: room.winCash, quick: !!room.quick, maxRounds: room.maxRounds||0, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
+  return { code: room.code, started: room.started, winCash: room.winCash, quick: !!room.quick, maxRounds: room.maxRounds||0, paused: !!room.paused, cur: room.cur, round: room.round, rolled: room.rolled, upgraded: room.upgraded, pending: room.pending, notice: room.notice||'', tiles: room.tiles, log: room.log.slice(0, 30),
     players: room.players.map(p => ({ name: p.name, cash: p.cash, pos: p.pos, hero: p.hero, alive: p.alive, res: p.res, connected: p.connected, host: p.host, shield: p.shield||0, freeBuy: p.freeBuy||0, freeUpgrade: p.freeUpgrade||0, negPositive: !!p.negPositive, skip: p.skip||0 })) };
 }
 function emit(room) { io.to(room.code).emit('state', pub(room)); }
@@ -142,7 +142,7 @@ io.on('connection', socket => {
   socket.on('sync', () => { if (room) socket.emit('state', pub(room)); });
   socket.on('start', () => { if (room && idx === 0 && room.players.length >= 2 && !room.started) { room.started = true; log(room, '遊戲開始！每回合限時60秒'); armTimer(room); emit(room); } });
   socket.on('roll', () => {
-    if (!room || !room.started || idx !== room.cur || room.rolled || room.pending) return;
+    if (!room || !room.started || room.paused || idx !== room.cur || room.rolled || room.pending) return;
     const p = room.players[idx]; room.rolled = true;
     const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6);
     room.dice = [a, b]; log(room, `${p.name} 擲出 ${a}+${b}=${a + b}`);
@@ -151,7 +151,7 @@ io.on('connection', socket => {
     io.to(room.code).emit('dice', [a, b]); land(room);
   });
   socket.on('decision', ({ choice }) => {
-    if (!room || !room.pending) return; const pen = room.pending, p = room.players[room.cur];
+    if (!room || room.paused || !room.pending) return; const pen = room.pending, p = room.players[room.cur];
     if (pen.type === 'choice' && idx === pen.player) { const opt = pen.options.find(o => String(o.value) === String(choice)); if (!opt) return; const v = opt.value; room.pending = null;
       if (pen.action === 'chancePick' || pen.action === 'fatePick') { const card=room.pendingDraw.cards[+v]; room.pendingDraw=null; if(pen.action==='chancePick')drawChance(room,card); else drawFate(room,card); }
       else if (pen.action === 'chanceDice') { const d=1+Math.floor(Math.random()*6); io.to(room.code).emit('dice',[d,d]); if(d%2===1){ if(positiveBlocked(room,p))info(room,`🎲 骰出 ${d} 奇數，但正面效果被抵銷`); else {p.cash+=3000; info(room,`🎲 骰出 ${d} 奇數，+$3,000`);} } else if(shieldUse(room,p))info(room,`🎲 骰出 ${d} 偶數，護盾抵銷扣款`); else {p.cash-=3000; info(room,`🎲 骰出 ${d} 偶數，-$3,000`); if(p.cash<0)return debtCheck(room);} }
@@ -178,6 +178,7 @@ io.on('connection', socket => {
   socket.on('mortgage', ({ tile }) => { if (!room || !room.started || idx !== room.cur) return; const t = room.tiles[tile]; if (!t || t.owner !== idx || t.mort) return; t.mort = true; room.players[idx].cash += Math.round(t.price * .6); log(room, `${room.players[idx].name} 抵押 ${t.name}`); if (room.pending?.type === 'debt' && room.players[idx].cash >= 0) room.pending = null; emit(room); });
   socket.on('redeem', ({ tile }) => { if (!room || !room.started || idx !== room.cur || room.pending) return; const t = room.tiles[tile], cost = Math.round(t.price * .7); if (!t || t.owner !== idx || !t.mort || room.players[idx].cash < cost) return; room.players[idx].cash -= cost; t.mort = false; log(room, `${room.players[idx].name} 贖回 ${t.name}`); emit(room); });
   socket.on('end', () => { if (room && idx === room.cur && room.rolled && !room.pending) nextTurn(room); });
+  socket.on('pause', () => { if (!room || !room.started) return; room.paused = !room.paused; if (room.paused) { clearTimeout(room.timer); log(room, `${room.players[idx].name} 暫停遊戲`); } else { log(room, `${room.players[idx].name} 繼續遊戲`); armTimer(room); } emit(room); });
   socket.on('disconnect', () => { if (room && room.players[idx]) { room.players[idx].connected = false; log(room, `${room.players[idx].name} 斷線（可用同名字重連）`); emit(room); } });
 });
 
