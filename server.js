@@ -34,11 +34,12 @@ function emit(room) { io.to(room.code).emit('state', pub(room)); }
 function log(room, s) { room.log.unshift(s); }
 function rent(t) { return Math.round(t.price * 0.15 * [0, 1, 1.8, 2.8, 4][t.level] / 100) * 100; }
 function alive(room) { return room.players.filter(p => p.alive); }
+function ranking(room){ return room.players.map((p,i)=>({name:p.name,cash:p.cash,alive:p.alive,props:room.tiles.filter(t=>t.owner===i).length})).sort((a,b)=>(b.alive-a.alive)||(b.cash-a.cash)); }
 function checkWin(room) {
-  if (room.started && room.maxRounds && room.round > room.maxRounds) { const w = alive(room).sort((x,y)=>y.cash-x.cash)[0]; room.pending = { type: 'gameover', msg: `${room.maxRounds}回合結束，${w.name} 現金最多獲勝！$${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
+  if (room.started && room.maxRounds && room.round > room.maxRounds) { const w = alive(room).sort((x,y)=>y.cash-x.cash)[0]; room.pending = { type: 'gameover', ranking: ranking(room), msg: `${room.maxRounds}回合結束，${w.name} 現金最多獲勝！$${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
   const rich = room.players.find(p => p.alive && p.cash >= room.winCash);
   const a = alive(room);
-  if (room.started && (rich || a.length === 1)) { const w = rich || a[0]; room.pending = { type: 'gameover', msg: `${w.name} 獲勝！現金 $${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
+  if (room.started && (rich || a.length === 1)) { const w = rich || a[0]; room.pending = { type: 'gameover', ranking: ranking(room), msg: `${w.name} 獲勝！現金 $${w.cash.toLocaleString()}` }; log(room, room.pending.msg); return true; }
   return false;
 }
 function armTimer(room){ clearTimeout(room.timer); if(!room.started)return; const cur=room.cur; room.timer=setTimeout(()=>{ if(room.started&&room.cur===cur&&room.pending?.type!=='gameover'){ log(room,`${room.players[cur].name} 超過60秒未行動，自動結束回合`); room.pending=null; room.rolled=true; nextTurn(room);} },60000); }
